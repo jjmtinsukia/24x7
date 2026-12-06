@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en"><head><base target="_blank"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tinsukia 24x7 Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: sticky bar with four tabs; Overview = KPI strip + coverage bars + attention list;
+   Schemes = filterable rows with file chips and a Navigate button; Files = library; Officers = heatmap matrix. */
+:root{
+  --bg:#E9EFF2; --panel:#FFFFFF; --panel2:#F1F6F8; --ink:#0F2530; --mute:#566B77; --line:#D3DFE5;
+  --accent:#0B6E99; --accent-ink:#FFFFFF; --accent-soft:#D8ECF5; --heat:#58AFD3;
+  --good:#17744C; --good-soft:#DAF1E5; --warn:#8F5E0B; --warn-soft:#FAEBCB; --crit:#B23A34; --crit-soft:#FADFDD;
+  --f-display:'Manrope','Inter',system-ui,sans-serif; --f-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif; --f-mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0A171E; --panel:#11232C; --panel2:#172E39; --ink:#E4EEF3; --mute:#93AAB7; --line:#223B47;
+  --accent:#4DB8E3; --accent-ink:#05202C; --accent-soft:#12394A; --heat:#1F6F93;
+  --good:#4CCB93; --good-soft:#123A2B; --warn:#E3B04B; --warn-soft:#3D3015; --crit:#F0837D; --crit-soft:#40201F; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0A171E; --panel:#11232C; --panel2:#172E39; --ink:#E4EEF3; --mute:#93AAB7; --line:#223B47;
+  --accent:#4DB8E3; --accent-ink:#05202C; --accent-soft:#12394A; --heat:#1F6F93;
+  --good:#4CCB93; --good-soft:#123A2B; --warn:#E3B04B; --warn-soft:#3D3015; --crit:#F0837D; --crit-soft:#40201F; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--panel)}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.mute{color:var(--mute)}
+.in{max-width:1280px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* top bar */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--panel);border-bottom:1px solid var(--line)}
+.topin{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:12px 8px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand svg{flex:none}.drop{fill:var(--accent)}
+.brand h1{font-size:18px;font-weight:800;letter-spacing:-.01em}
+.brand p{margin:0;font-size:12px;color:var(--mute)}
+.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding-bottom:0}
+.tabs::-webkit-scrollbar{display:none}
+.tab{appearance:none;background:none;border:0;border-bottom:3px solid transparent;color:var(--mute);font:600 13px var(--f-body);padding:10px 14px;cursor:pointer;white-space:nowrap;transition:color .15s,border-color .15s}
+.tab:hover{color:var(--ink)}
+.tab.on{color:var(--accent);border-bottom-color:var(--accent)}
+.tab .ct{font:500 11px var(--f-mono);margin-left:6px;padding:1px 6px;border-radius:99px;background:var(--panel2);color:var(--mute)}
+
+main{padding-block:16px 40px;display:grid;gap:16px}
+main>section,main>div{min-width:0}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 13px var(--f-body);text-decoration:none;cursor:pointer;white-space:nowrap;transition:background .15s,transform .15s}
+.btn:hover{background:var(--panel2)}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.btn.primary:hover{background:var(--accent);filter:brightness(1.08)}
+.btn.map{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+.btn.map:hover{background:var(--accent);color:var(--accent-ink)}
+.btn.sm{padding:6px 10px;font-size:12px}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.panel h2{font-size:15px;font-weight:700;margin-bottom:12px}
+.panel h2 small{font:400 12px var(--f-body);color:var(--mute);margin-left:6px}
+.grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
+.stack{display:grid;gap:16px;align-content:start;min-width:0}
+
+/* KPI strip */
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.kpi{background:var(--panel);padding:14px 16px;min-width:0}
+.kpi .l{font:600 11px var(--f-body);letter-spacing:.05em;text-transform:uppercase;color:var(--mute)}
+.kpi .v{font:800 28px var(--f-display);letter-spacing:-.02em;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi .v small{font:500 14px var(--f-body);color:var(--mute);letter-spacing:0}
+.kpi .s{font-size:12px;color:var(--mute);margin-top:2px}
+.kpi .bar{margin-top:8px}
+
+/* bars + pills */
+.bar{height:8px;border-radius:99px;background:var(--panel2);overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:inherit;background:var(--c,var(--accent));width:calc(var(--w)*1%);transform-origin:left;animation:grow .8s cubic-bezier(.2,.7,.2,1) both}
+.pill{display:inline-block;font:600 11px var(--f-body);padding:2px 8px;border-radius:99px;white-space:nowrap}
+.pill.good{background:var(--good-soft);color:var(--good)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.crit{background:var(--crit-soft);color:var(--crit)}
+.pill.over{background:var(--accent-soft);color:var(--accent)}
+
+/* coverage chart */
+.cov{display:grid;gap:2px}
+.covrow{display:grid;grid-template-columns:minmax(110px,1.3fr) 2fr 74px;gap:12px;align-items:center;padding:7px 8px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .15s}
+.covrow:hover{background:var(--panel2)}
+.covrow .cn{font-weight:500;overflow-wrap:anywhere}
+.covrow .cv{text-align:right;font-size:12px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;font-size:12px;color:var(--mute)}
+.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;background:var(--c)}
+
+/* sub-division + attention */
+.sub{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+.sub:first-of-type{border-top:0;padding-top:0}
+.sub .r{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.sub strong{font:700 14px var(--f-display)}
+.att{display:grid;gap:12px}
+.att h3{font:600 12px var(--f-body);display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.att .names{display:flex;flex-wrap:wrap;gap:6px}
+.nm{appearance:none;font:500 12px var(--f-body);padding:4px 9px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer}
+.nm:hover{border-color:var(--accent);color:var(--accent)}
+
+/* toolbar */
+.tool{display:flex;flex-wrap:wrap;gap:8px}
+.tool input,.tool select{font:500 13px var(--f-body);padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);min-width:0}
+.tool input{flex:1 1 220px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.seg button{appearance:none;border:0;background:none;color:var(--mute);font:600 12px var(--f-body);padding:8px 12px;cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--accent-soft);color:var(--accent)}
+.count{font-size:12px;color:var(--mute);align-self:center;margin-left:auto}
+
+/* scheme rows */
+.list{display:grid;gap:8px}
+.srow,.shead{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1.3fr) minmax(0,1.2fr) minmax(0,1.8fr) minmax(0,1.3fr) 110px;gap:14px;align-items:center}
+.shead{padding:0 16px;font:600 11px var(--f-body);letter-spacing:.05em;text-transform:uppercase;color:var(--mute)}
+.srow{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;transition:border-color .15s,transform .15s}
+.srow:hover{border-color:var(--accent)}
+.c{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.c strong{font-weight:600}
+.c-fhtc{gap:6px}
+.fh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.c-map{justify-items:end}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:500 11px var(--f-mono);padding:4px 8px;border-radius:6px;border:1px solid var(--line);text-decoration:none;transition:background .15s,color .15s}
+.chip.on{background:var(--accent-soft);color:var(--accent);border-color:transparent;cursor:pointer}
+.chip.on:hover{background:var(--accent);color:var(--accent-ink)}
+.chip.off{color:var(--mute);border-style:dashed}
+.empty{padding:32px;text-align:center;color:var(--mute)}
+
+/* files */
+.frow{display:grid;grid-template-columns:64px minmax(0,2.4fr) minmax(0,1.6fr) 52px auto;gap:14px;align-items:center;padding:10px 16px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.frow:hover{border-color:var(--accent)}
+.badge{font:700 11px var(--f-mono);text-align:center;padding:4px 0;border-radius:6px;background:var(--accent-soft);color:var(--accent)}
+.fn{font:400 12px var(--f-mono);overflow-wrap:anywhere}
+.ext{font:500 11px var(--f-mono);color:var(--mute);text-transform:uppercase}
+.note{font-size:12px;color:var(--mute);padding:10px 12px;border-radius:8px;background:var(--panel2)}
+
+/* officers matrix */
+.scroll{overflow-x:auto}
+.mx{border-collapse:separate;border-spacing:3px;min-width:1240px;width:100%}
+.mx th{font-weight:500}
+.mx .gh{font:600 10px var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);text-align:center;border-bottom:1px solid var(--line);padding:0 0 4px}
+.mx .ah{height:104px;vertical-align:bottom;padding:0}
+.rot{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;font:500 11px var(--f-body);color:var(--mute);padding:4px 0}
+.stk{position:sticky;left:0;z-index:2;background:var(--panel);text-align:left;min-width:220px;max-width:220px;padding:6px 10px 6px 0}
+.orow{cursor:pointer}
+.orow .stk{border-radius:6px}
+.orow:hover .stk,.orow.sel .stk{background:var(--panel2)}
+.orow.sel .stk{box-shadow:inset 3px 0 0 var(--accent);padding-left:10px}
+.orow .nm2{font-weight:600;display:flex;justify-content:space-between;gap:8px}
+.orow .sm2{font-size:11px;color:var(--mute)}
+.orow .bar{height:5px;margin-top:5px}
+.cell{display:grid;place-items:center;height:34px;min-width:44px;border-radius:6px;font:500 11px var(--f-mono);background:color-mix(in srgb,var(--heat) calc(var(--p)*1%),var(--panel2));color:var(--ink);animation:fade .5s both;animation-delay:calc(var(--i)*30ms)}
+.cell.z{background:transparent;border:1px dashed var(--line);color:var(--mute)}
+.tot td .cell{font-weight:600}
+.tot .stk{font-weight:700}
+.ramp{display:inline-block;width:90px;height:8px;border-radius:99px;vertical-align:middle;background:linear-gradient(90deg,var(--panel2),var(--heat));margin:0 6px}
+.od{padding:12px 0;border-top:1px solid var(--line);display:grid;gap:8px}
+.od:first-of-type{border-top:0}
+.odh{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}
+.acts{display:flex;flex-wrap:wrap;gap:5px}
+.act{font:500 11px var(--f-body);padding:3px 8px;border-radius:6px}
+.act.done{background:var(--good-soft);color:var(--good)}
+.act.part{background:var(--warn-soft);color:var(--warn)}
+.act.none{border:1px dashed var(--line);color:var(--mute)}
+.foot{font-size:12px;color:var(--mute);display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:space-between}
+
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translate(-50%,12px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:500;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:40;max-width:min(92vw,520px);text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+@keyframes grow{from{transform:scaleX(0)}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes fade{from{opacity:0}}
+.rise{animation:rise .42s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0)*28ms)}
+
+@media (max-width:1000px){.kpis{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:900px){
+  .shead{display:none}
+  .srow{grid-template-columns:1fr 1fr;gap:12px}
+  .c-scheme,.c-fhtc{grid-column:1/-1}
+  .c[data-l]::before{content:attr(data-l);font:600 10px var(--f-body);letter-spacing:.05em;text-transform:uppercase;color:var(--mute)}
+  .c-map{justify-items:start}
+  .frow{grid-template-columns:56px minmax(0,1fr);gap:8px 12px}
+  .frow .fs{grid-column:2}.frow .ext{display:none}.frow .fa{grid-column:2}
+}
+@media (max-width:560px){.kpis{grid-template-columns:repeat(2,1fr)}.brand h1{font-size:16px}.btn.hide-sm span{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.btns{display:flex;gap:8px}
+.btn.off{color:var(--mute);border-style:dashed;cursor:default}
+.btn.off:hover{background:var(--panel)}
+body.static .rise,body.static .cell,body.static .bar>i{animation:none!important}
+.tabin{animation:fade .25s both}
+#refresh.spin svg{animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style></head><body>
+<header class="top">
+  <div class="in">
+    <div class="topin">
+      <div class="brand">
+        <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path class="drop" d="M12 2.5c3.6 4.3 6 7.4 6 10.6a6 6 0 0 1-12 0c0-3.2 2.4-6.3 6-10.6z"/></svg>
+        <div><h1>Tinsukia 24x7 Water Supply</h1><p id="sub">Loading latest data…</p></div>
+      </div>
+      <div class="btns">
+        <button class="btn hide-sm" id="refresh" type="button" aria-label="Refresh data"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg><span>Refresh</span></button>
+        <a class="btn primary hide-sm" id="driveTop" target="_blank" rel="noopener"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Open Drive folder</span></a>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Dashboard sections">
+      <button class="tab" role="tab" data-tab="overview">Overview</button>
+      <button class="tab" role="tab" data-tab="schemes">Schemes &amp; maps</button>
+      <button class="tab" role="tab" data-tab="files">Files<span class="ct" id="ctFiles"></span></button>
+      <button class="tab" role="tab" data-tab="officers">Officer progress</button>
+    </nav>
+  </div>
+</header>
+
+<main class="in">
+  <section id="p-overview" role="tabpanel" hidden><div class="panel empty">Loading latest data…</div></section>
+  <section id="p-schemes" role="tabpanel" hidden></section>
+  <section id="p-files" role="tabpanel" hidden></section>
+  <section id="p-officers" role="tabpanel" hidden></section>
+  <div class="foot">
+    <span>Live from the 24X7 Details Tinsukia sheet and Drive folder. Refreshes every 5 minutes.</span>
+    <span id="stamp"></span>
+  </div>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const FOLDER="https://drive.google.com/drive/folders/1uq8HRNWDjJ5zZyG6FbOEolqRueZRvtG4?usp=sharing";
+const REFRESH_MS=5*60*1000;
+let S=[], IDS={}, URLS={}, FILES=[], OFF=[], TOT={pl:0,ac:0}, SUBS=[], built=false, fType="ALL", selOff="", busy=false, lastOk=0;
+
+/* Activities mirror the sheet columns. A filled value counts as done; FHTC is achieved vs planned. */
+const ACT=[
+ {k:"fhtc",s:"FHTC",f:"Household tap connections (achieved vs planned)",g:"Connections"},
+ {k:"beneficiary",s:"Beneficiary",f:"Beneficiary tagged",g:"Connections"},
+ {k:"dpr",s:"DPR",f:"DPR uploaded",g:"Records"},
+ {k:"ts",s:"TS",f:"Technical sanction (TS) uploaded",g:"Records"},
+ {k:"kml",s:"KML",f:"Distribution network KML uploaded",g:"Records"},
+ {k:"asset",s:"Asset tag",f:"Asset tagging",g:"Records"},
+ {k:"sb",s:"Sujalam Bharat",f:"Sujalam Bharat tagging",g:"Records"},
+ {k:"wuc",s:"WUC formed",f:"WUC formation",g:"Institutions"},
+ {k:"wucDoc",s:"WUC file",f:"WUC document uploaded",g:"Institutions"},
+ {k:"ssg",s:"SSG formed",f:"SSG formation",g:"Institutions"},
+ {k:"ssgDoc",s:"SSG file",f:"SSG document uploaded",g:"Institutions"},
+ {k:"ftk",s:"FTK tests",f:"FTK samples tested",g:"Water quality"},
+ {k:"report",s:"Test report",f:"Water test report uploaded",g:"Water quality"},
+ {k:"tariff",s:"Tariff",f:"Water tariff collection",g:"Operations"},
+ {k:"toolkit",s:"JM toolkit",f:"Jal Mitra toolkit available",g:"Operations"},
+ {k:"uniform",s:"JM uniform",f:"Jal Mitra uniform available",g:"Operations"},
+ {k:"registers",s:"Registers",f:"Registers available",g:"Operations"},
+ {k:"jalkosh",s:"Jal Kosh",f:"Jal Kosh status",g:"Operations"},
+ {k:"sop",s:"24x7 SOP",f:"24x7 SOP",g:"Operations"},
+ {k:"schoolWater",s:"Schools",f:"Drinking water in schools",g:"Schools & AWC"},
+ {k:"awcWater",s:"AWC",f:"Drinking water in AWC",g:"Schools & AWC"}
+];
+const FILE_COLS=[{k:"dpr",t:"DPR"},{k:"ts",t:"TS"},{k:"kml",t:"KML"},{k:"wucDoc",t:"WUC"},{k:"ssgDoc",t:"SSG"},{k:"report",t:"Report"}];
+const ALWAYS=["dpr","ts","wucDoc"];
+
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const fmt=n=>Number(n).toLocaleString("en-IN");
+const pct=(a,b)=>b?a/b*100:0;
+const tc=s=>String(s||"").toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const sum=(a,f)=>a.reduce((t,x)=>t+f(x),0);
+const NO=/^(no|n|false|0|nil|na|n\/a|none|pending|not started|not available|not formed|not done)$/i;
+const isDone=v=>v===true||(typeof v==="number"?v>0:(typeof v==="string"&&v.trim()!==""&&!NO.test(v.trim())));
+const score=(s,k)=>k==="fhtc"?(s.planned?Math.min(1,s.ach/s.planned):0):(isDone(s[k])?1:0);
+const stat=p=>p>100?"over":p>=90?"good":p>=70?"warn":"crit";
+const STAT_C={over:"var(--accent)",good:"var(--good)",warn:"var(--warn)",crit:"var(--crit)"};
+const STAT_T=p=>p>100?`${Math.round(p)}% · above plan`:`${Math.round(p)}%`;
+const safeUrl=u=>/^https:\/\//i.test(u||"")?u:"";
+const fileUrl=n=>safeUrl(URLS[n])||(IDS[n]?"https://drive.google.com/file/d/"+encodeURIComponent(IDS[n])+"/view":FOLDER);
+function nice(n){n=String(n||"").trim();if(n!==n.toUpperCase())return n;
+  return tc(n).replace(/\bPwss\b/g,"PWSS").replace(/\bTe\b/g,"TE").replace(/Nlr\.Gt\./g,"NLR.GT.").replace(/\bNo (\d)/g,"No $1")}
+const ICON_PIN='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+const ICON_FOLDER='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+
+function chipLinks(s){return FILE_COLS.filter(c=>ALWAYS.includes(c.k)||s[c.k]).map(c=>{const n=s[c.k];return n?
+  `<a class="chip on" href="${esc(fileUrl(n))}" target="_blank" rel="noopener" title="Open ${esc(n)}">${c.t}</a>`:
+  `<span class="chip off" title="${c.t} not uploaded">${c.t}</span>`}).join("")}
+function mapBtn(s,small){const u=safeUrl(s.map);return u?`<a class="btn map${small?" sm":""}" href="${esc(u)}" target="_blank" rel="noopener">${ICON_PIN}Navigate</a>`:`<span class="btn off${small?" sm":""}">No map link</span>`}
+
+/* ---------- Overview ---------- */
+function renderOverview(){
+  const el=$("#p-overview");
+  if(!S.length){el.innerHTML='<div class="panel empty">No schemes found in the sheet yet.</div>';return}
+  const p=pct(TOT.ac,TOT.pl), low=S.filter(s=>pct(s.ach,s.planned)<70);
+  const cnt=k=>S.filter(s=>isDone(s[k])).length;
+  const cats=[...new Set(S.map(s=>s.cat))].filter(Boolean).map(c=>`${S.filter(s=>s.cat===c).length} ${esc(c)}`).join(" · ");
+  const kpi=(l,v,s,extra="",of)=>`<div class="kpi"><div class="l">${l}</div><div class="v"><span class="num" data-count="${v}">${fmt(v)}</span>${of?` <small>/ ${of}</small>`:""}</div><div class="s">${s}</div>${extra}</div>`;
+  const bar=(w,c)=>`<div class="bar"><i style="--w:${Math.min(100,w)};--c:${c}"></i></div>`;
+  const kp=[
+    kpi("Schemes",S.length,cats),
+    kpi("Tap connections",TOT.ac,`of ${fmt(TOT.pl)} planned · ${p.toFixed(1)}%`,bar(p,"var(--accent)")),
+    kpi("DPR on file",cnt("dpr"),`${S.length-cnt("dpr")} missing`,bar(pct(cnt("dpr"),S.length),"var(--accent)"),S.length),
+    kpi("TS on file",cnt("ts"),`${S.length-cnt("ts")} missing`,bar(pct(cnt("ts"),S.length),"var(--accent)"),S.length),
+    kpi("WUC formed",cnt("wuc"),`${S.length-cnt("wuc")} pending`,bar(pct(cnt("wuc"),S.length),"var(--accent)"),S.length),
+    kpi("Below 70%",low.length,"schemes to follow up",bar(pct(low.length,S.length),"var(--crit)"))
+  ].join("");
+  const rows=[...S].sort((a,b)=>pct(a.ach,a.planned)-pct(b.ach,b.planned)).map((s,i)=>{const q=pct(s.ach,s.planned),t=stat(q);
+    return `<button class="covrow rise" style="--i:${Math.min(i,14)}" data-go="${esc(s.title)}" title="Open ${esc(s.title)} in Schemes"><span class="cn">${esc(s.title)}</span><span class="bar"><i style="--w:${Math.min(100,q)};--c:${STAT_C[t]}"></i></span><span class="mono cv">${s.ach} / ${s.planned}</span></button>`}).join("");
+  const subs=SUBS.map(d=>{const ss=S.filter(s=>s.sub===d),pl=sum(ss,s=>s.planned),ac=sum(ss,s=>s.ach),q=pct(ac,pl);
+    return `<div class="sub"><div class="r"><strong>${esc(tc(d))}</strong><span class="mono">${fmt(ac)} / ${fmt(pl)}</span></div><div class="bar"><i style="--w:${Math.min(100,q)};--c:${STAT_C[stat(q)]}"></i></div><div class="r mute"><span>${ss.length} scheme${ss.length>1?"s":""}</span><span>${q.toFixed(1)}% connected</span></div></div>`}).join("");
+  const groups=[
+    ["crit","Below 70% coverage",low],
+    ["over","More connections than planned (check planned figure)",S.filter(s=>s.ach>s.planned)],
+    ["warn","No DPR uploaded",S.filter(s=>!s.dpr)],
+    ["warn","No TS uploaded",S.filter(s=>!s.ts)],
+    ["warn","WUC not formed",S.filter(s=>!isDone(s.wuc))]
+  ].filter(g=>g[2].length).map(([t,l,list])=>`<div><h3><span class="pill ${t}">${list.length}</span>${l}</h3><div class="names">${list.map(s=>`<button class="nm" data-go="${esc(s.title)}">${esc(s.title)}</button>`).join("")}</div></div>`).join("");
+  el.innerHTML=`<div class="kpis rise">${kp}</div>
+  <div class="grid" style="margin-top:16px">
+    <div class="panel"><h2>Household tap connections by scheme<small>lowest coverage first</small></h2><div class="cov">${rows}</div>
+      <div class="legend"><span style="--c:var(--good)">90% or more</span><span style="--c:var(--warn)">70 to 89%</span><span style="--c:var(--crit)">under 70%</span><span style="--c:var(--accent)">above plan</span></div></div>
+    <div class="stack"><div class="panel"><h2>By sub-division</h2>${subs||'<span class="mute">No sub-division data.</span>'}</div><div class="panel"><h2>Needs attention</h2><div class="att">${groups||'<span class="mute">Nothing flagged.</span>'}</div></div></div>
+  </div>`;
+}
+
+/* ---------- Schemes ---------- */
+function buildSchemes(){
+  $("#p-schemes").innerHTML=`<div class="tool">
+    <input id="q" type="search" placeholder="Search scheme, IMIS ID, GP or officer" aria-label="Search schemes">
+    <select id="fSub" aria-label="Sub-division"></select>
+    <select id="fBlock" aria-label="Block"></select>
+    <select id="fStat" aria-label="Status"><option value="">Any status</option><option value="low">Below 70% coverage</option><option value="over">Above plan</option><option value="docs">Missing DPR, TS or WUC file</option></select>
+    <select id="fSort" aria-label="Sort"><option value="n">Sheet order</option><option value="low">Coverage, low to high</option><option value="high">Coverage, high to low</option><option value="name">Name A to Z</option></select>
+    <span class="count" id="sc"></span></div>
+    <div class="shead" style="margin-top:12px"><span>Scheme</span><span>Location</span><span>Section officer</span><span>Connections</span><span>Files in Drive</span><span></span></div>
+    <div class="list" id="sl" style="margin-top:8px"></div>`;
+  $$("#p-schemes input,#p-schemes select").forEach(el=>el.addEventListener("input",renderSchemes));
+}
+function fillSelect(id,all,vals){const el=$(id),cur=el.value;
+  el.innerHTML=`<option value="">${all}</option>`+vals.map(v=>`<option value="${esc(v)}">${esc(tc(v))}</option>`).join("");
+  el.value=vals.includes(cur)?cur:""}
+function renderSchemes(){
+  fillSelect("#fSub","All sub-divisions",SUBS);
+  fillSelect("#fBlock","All blocks",[...new Set(S.map(s=>s.block))].filter(Boolean).sort());
+  const q=$("#q").value.trim().toLowerCase(), sub=$("#fSub").value, bl=$("#fBlock").value, st=$("#fStat").value, so=$("#fSort").value;
+  const cov=s=>pct(s.ach,s.planned);
+  let r=S.filter(s=>(!q||[s.title,s.name,s.imis,s.gp,s.block,s.officer].join(" ").toLowerCase().includes(q))&&(!sub||s.sub===sub)&&(!bl||s.block===bl)&&
+    (!st||(st==="low"&&cov(s)<70)||(st==="over"&&s.ach>s.planned)||(st==="docs"&&(!s.dpr||!s.ts||!s.wucDoc))));
+  r.sort(so==="low"?(a,b)=>cov(a)-cov(b):so==="high"?(a,b)=>cov(b)-cov(a):so==="name"?(a,b)=>a.title.localeCompare(b.title):(a,b)=>a.n-b.n);
+  $("#sc").textContent=`Showing ${r.length} of ${S.length}`;
+  $("#sl").innerHTML=r.length?r.map((s,i)=>{const p=cov(s),t=stat(p);
+    return `<article class="srow rise" style="--i:${Math.min(i,14)}">
+      <div class="c c-scheme"><strong>${esc(s.title)}</strong><span class="mono mute">IMIS ${esc(s.imis)} · ${esc(s.cat)}</span></div>
+      <div class="c" data-l="Location"><span>${esc(tc(s.block))} block</span><span class="mute">${esc(tc(s.gp))} GP · ${esc(tc(s.sub))}</span></div>
+      <div class="c" data-l="Section officer"><span>${esc(tc(s.officer))}</span></div>
+      <div class="c c-fhtc" data-l="Connections"><div class="fh"><span class="mono">${s.ach} / ${s.planned}</span><span class="pill ${t}">${STAT_T(p)}</span></div><div class="bar"><i style="--w:${Math.min(100,p)};--c:${STAT_C[t]}"></i></div></div>
+      <div class="c" data-l="Files in Drive"><div class="chips">${chipLinks(s)}</div></div>
+      <div class="c c-map">${mapBtn(s)}</div></article>`}).join(""):
+    `<div class="panel empty">No schemes match these filters. <button class="btn sm" id="clr" type="button">Clear filters</button></div>`;
+  const c=$("#clr"); if(c)c.onclick=()=>{$$("#p-schemes input").forEach(e=>e.value="");$$("#p-schemes select").forEach(e=>e.value="");renderSchemes()};
+}
+
+/* ---------- Files ---------- */
+function buildFiles(){
+  $("#p-files").innerHTML=`<div class="tool">
+    <div class="seg" id="seg" role="group" aria-label="File type"></div>
+    <input id="fq" type="search" placeholder="Search file name or scheme" aria-label="Search files">
+    <a class="btn primary" href="${FOLDER}" target="_blank" rel="noopener">${ICON_FOLDER}Open Drive folder</a></div>
+    <div class="note" style="margin-top:12px">Each Open file button and each chip on the Schemes tab opens that exact file in Drive. A re-uploaded or edited file replaces the old one automatically.</div>
+    <div class="list" id="fl" style="margin-top:12px"></div>`;
+  $("#fq").addEventListener("input",renderFiles);
+  $("#seg").addEventListener("click",e=>{const b=e.target.closest("[data-ft]");if(b){fType=b.dataset.ft;renderFiles()}});
+}
+function renderFiles(){
+  const types=["ALL",...FILE_COLS.filter(c=>ALWAYS.includes(c.k)||FILES.some(f=>f.type===c.t)).map(c=>c.t)];
+  if(!types.includes(fType))fType="ALL";
+  const n=t=>t==="ALL"?FILES.length:FILES.filter(f=>f.type===t).length;
+  $("#seg").innerHTML=types.map(t=>`<button type="button" data-ft="${t}" class="${t===fType?"on":""}">${t==="ALL"?"All":t} · ${n(t)}</button>`).join("");
+  const q=$("#fq").value.trim().toLowerCase();
+  const r=FILES.filter(f=>(fType==="ALL"||f.type===fType)&&(!q||(f.name+" "+f.scheme+" "+f.imis).toLowerCase().includes(q)));
+  $("#fl").innerHTML=r.length?r.map((f,i)=>`<div class="frow rise" style="--i:${Math.min(i,14)}"><span class="badge">${esc(f.type)}</span><span class="fn">${esc(f.name)}</span><span class="fs"><strong>${esc(f.scheme)}</strong><br><span class="mono mute" style="font-size:11px">IMIS ${esc(f.imis)}</span></span><span class="ext">${esc(f.ext)}</span><span class="fa"><a class="btn sm" href="${esc(fileUrl(f.name))}" target="_blank" rel="noopener">${ICON_FOLDER}Open file</a></span></div>`).join(""):`<div class="panel empty">${FILES.length?"No files match this search.":"No files uploaded yet."}</div>`;
+}
+
+/* ---------- Officers ---------- */
+function cellOf(ss,a){
+  if(a.k==="fhtc"){const pl=sum(ss,s=>s.planned),ac=sum(ss,s=>Math.min(s.ach,s.planned)),p=pct(ac,pl);return {p,t:Math.round(p)+"%"}}
+  const d=sum(ss,s=>isDone(s[a.k])?1:0);return {p:pct(d,ss.length),t:d+"/"+ss.length};
+}
+function cellHtml(c,i){return `<td><div class="cell${c.p===0?" z":""}" style="--p:${c.p};--i:${Math.min(i,20)}">${c.p===0?"–":c.t}</div></td>`}
+function renderOfficers(){
+  const el=$("#p-officers");
+  if(!S.length){el.innerHTML='<div class="panel empty">No schemes found in the sheet yet.</div>';return}
+  const zero=ACT.filter(a=>S.every(s=>score(s,a.k)===0)).length;
+  const gs=[];ACT.forEach(a=>{const g=gs[gs.length-1];g&&g.n===a.g?g.c++:gs.push({n:a.g,c:1})});
+  const head=`<tr><th class="stk"></th>${gs.map(g=>`<th class="gh" colspan="${g.c}">${g.n}</th>`).join("")}</tr>
+    <tr><th class="stk"></th>${ACT.map(a=>`<th class="ah" title="${esc(a.f)}"><div class="rot">${a.s}</div></th>`).join("")}</tr>`;
+  const body=OFF.map(o=>`<tr class="orow" data-o="${esc(o.name)}" tabindex="0" role="button" aria-label="Show ${esc(tc(o.name))} details">
+    <th class="stk"><div class="nm2"><span>${esc(tc(o.name))}</span><span class="mono">${Math.round(o.overall)}%</span></div><div class="sm2">${o.ss.length} scheme${o.ss.length>1?"s":""} · ${esc(o.subs)}</div><div class="bar"><i style="--w:${o.overall};--c:var(--accent)"></i></div></th>
+    ${ACT.map((a,i)=>cellHtml(cellOf(o.ss,a),i)).join("")}</tr>`).join("");
+  const total=`<tr class="tot"><th class="stk">All officers<div class="sm2" style="font-weight:400">${S.length} schemes</div></th>${ACT.map((a,i)=>cellHtml(cellOf(S,a),i)).join("")}</tr>`;
+  el.innerHTML=`<div class="panel">
+    <h2>Section officer progress by activity<small>click an officer for scheme-level detail</small></h2>
+    <div class="note" style="margin-bottom:12px">${zero} of ${ACT.length} activities have no entries in the sheet yet, so they show as pending for every officer. Connections show achieved against planned (capped at 100% per scheme); other columns show schemes with an entry out of total.</div>
+    <div class="scroll"><table class="mx"><thead>${head}</thead><tbody>${body}${total}</tbody></table></div>
+    <div class="legend" style="margin-top:12px"><span style="display:flex;align-items:center">0%<i class="ramp"></i>100%</span><span style="--c:transparent">– nothing entered</span></div></div>
+    <div class="panel" id="od"></div>`;
+  $$(".orow").forEach(r=>{const go=()=>{selOff=r.dataset.o;renderOfficerDetail()};r.onclick=go;r.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}});
+  renderOfficerDetail();
+}
+function renderOfficerDetail(){
+  $$(".orow").forEach(r=>r.classList.toggle("sel",r.dataset.o===selOff));
+  const o=OFF.find(x=>x.name===selOff)||OFF[0]; if(!o)return;
+  $("#od").innerHTML=`<h2>${esc(tc(o.name))}<small>${o.ss.length} scheme${o.ss.length>1?"s":""} · ${Math.round(o.overall)}% of activities filled</small></h2>`+
+  o.ss.map(s=>`<div class="od"><div class="odh"><div><strong>${esc(s.title)}</strong> <span class="mono mute" style="font-size:11px">IMIS ${esc(s.imis)}</span></div><div class="chips">${chipLinks(s)}${mapBtn(s,true)}</div></div>
+    <div class="acts">${ACT.map(a=>{const v=score(s,a.k),c=v>=1?"done":v>0?"part":"none";return `<span class="act ${c}" title="${esc(a.f)}">${a.s}${a.k==="fhtc"?" "+Math.round(v*100)+"%":""}</span>`}).join("")}</div></div>`).join("");
+}
+
+/* ---------- data ---------- */
+function apply(d){
+  S=(d.schemes||[]).map(s=>Object.assign({},s,{title:nice(s.name),planned:+s.planned||0,ach:+s.ach||0}));
+  IDS=d.ids||{};URLS=d.urls||{};
+  SUBS=[...new Set(S.map(s=>s.sub))].filter(Boolean);
+  TOT={pl:sum(S,s=>s.planned),ac:sum(S,s=>s.ach)};
+  FILES=[];
+  S.forEach(s=>FILE_COLS.forEach(c=>{const n=s[c.k];if(n)FILES.push({type:c.t,name:n,scheme:s.title,imis:s.imis,ext:String(n).split(".").pop()})}));
+  OFF=[...new Set(S.map(s=>s.officer))].filter(Boolean).map(o=>{const ss=S.filter(s=>s.officer===o);
+    return {name:o,ss,overall:pct(sum(ss,s=>sum(ACT,a=>score(s,a.k))),ss.length*ACT.length),subs:[...new Set(ss.map(s=>tc(s.sub)))].join(" / ")}})
+    .sort((a,b)=>b.overall-a.overall||a.name.localeCompare(b.name));
+  if(!OFF.some(o=>o.name===selOff))selOff=(OFF.slice().sort((a,b)=>b.ss.length-a.ss.length)[0]||{}).name||"";
+  if(!built){buildSchemes();buildFiles();built=true}
+  renderOverview();renderSchemes();renderFiles();renderOfficers();
+  $("#ctFiles").textContent=FILES.length;
+  $("#sub").textContent=`${S.length} schemes across ${SUBS.map(tc).join(" and ")||"the district"}`;
+  const t=new Date(d.generatedAt||Date.now());
+  $("#stamp").textContent="Updated "+t.toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
+  if(cur==="overview")countUp($("#p-overview"));
+  if(!apply.done){apply.done=true;setTimeout(()=>document.body.classList.add("static"),1600)}
+}
+/* ---------- live Google Sheets loader ---------- */
+const SHEET_ID="1Zf1CEF1qX8g7NQvuka0T__Nhp1Kc8s1c3UNi7pIrgJQ";
+const GID_SCHEMES="0";          // tab with one row per scheme
+const GID_FILES="849316288";    // tab with Name | URL | ID for each Drive file
+const sheetUrl=g=>`https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&headers=1&gid=${g}&_=${Date.now()}`;
+
+function parseCSV(t){
+  const rows=[];let r=[],f="",q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;
+    else if(c===","){r.push(f);f=""}
+    else if(c==="\n"||c==="\r"){if(c==="\r"&&t[i+1]==="\n")i++;r.push(f);f="";rows.push(r);r=[]}
+    else f+=c}
+  if(f!==""||r.length){r.push(f);rows.push(r)}
+  return rows;
+}
+const hn=h=>String(h||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+/* header -> app field. Matched on the normalised header text, so column order in the sheet does not matter. */
+const HDR=[
+  ["n",h=>h==="sln"||h==="slno"],["cat",h=>h==="category"],["sub",h=>h.startsWith("nameofsubdivision")],
+  ["officer",h=>h.startsWith("sectionofficer")],["block",h=>h==="block"],["gp",h=>h==="gp"],["village",h=>h.startsWith("village")],
+  ["imis",h=>h.startsWith("imis")],["name",h=>h.startsWith("nameofpwss")],
+  ["planned",h=>h.startsWith("fhtcplanned")],["ach",h=>h.startsWith("fhtcachieved")],
+  ["beneficiary",h=>h.startsWith("beneficiary")],["dpr",h=>h==="uploaddpr"],["ts",h=>h==="uploadts"],
+  ["kml",h=>h.includes("kml")],["asset",h=>h.startsWith("assettagging")],["sb",h=>h.startsWith("sujalambharat")],
+  ["wuc",h=>h.startsWith("wucformation")],["wucDoc",h=>h==="uploadwuc"],
+  ["ssg",h=>h.startsWith("ssgformation")],["ssgDoc",h=>h==="uploadssg"],
+  ["ftk",h=>h.startsWith("ftk")],["report",h=>h.startsWith("watertestreport")],["tariff",h=>h.startsWith("watertariff")],
+  ["toolkit",h=>h.startsWith("jalmitratoolkit")],["uniform",h=>h.startsWith("jalmitrauniform")],
+  ["registers",h=>h.includes("registers")],["jalkosh",h=>h.startsWith("jalkosh")],
+  ["schoolWater",h=>h.includes("drinkingwater")&&h.includes("school")],["awcWater",h=>h.includes("drinkingwater")&&h.includes("awc")],
+  ["sop",h=>h.includes("sop")],["map",h=>h.startsWith("gps")]
+];
+const FILE_KEYS=["dpr","ts","kml","wucDoc","ssgDoc","report"];
+const baseName=v=>String(v||"").trim().split("/").pop().trim();
+const toNum=v=>{const n=parseFloat(String(v||"").replace(/[^0-9.\-]/g,""));return isFinite(n)?n:0};
+function mapLink(v){v=String(v||"").trim();if(!v)return"";
+  if(/^https?:\/\//i.test(v))return v.replace(/^http:/i,"https:");
+  const m=v.match(/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/);
+  return m?`https://www.google.com/maps?q=${m[1]},${m[2]}&z=17`:""}
+
+async function getCSV(g){
+  const r=await fetch(sheetUrl(g),{cache:"no-store"});
+  if(!r.ok)throw new Error(`Sheet request failed (${r.status}). Is the sheet shared as "Anyone with the link can view"?`);
+  const t=await r.text();
+  if(/^\s*<(!doctype|html)/i.test(t))throw new Error('Google returned a sign-in page. Share the sheet as "Anyone with the link can view".');
+  return parseCSV(t);
+}
+async function fetchData(force){
+  const [a,b]=await Promise.all([getCSV(GID_SCHEMES),getCSV(GID_FILES)]);
+
+  /* Tab 2: file name -> Drive link / id */
+  const ids={},urls={};
+  if(b.length){
+    const h=b[0].map(hn),iN=h.indexOf("name"),iU=h.indexOf("url"),iI=h.indexOf("id");
+    b.slice(1).forEach(r=>{const n=baseName(r[iN>=0?iN:0]);if(!n)return;
+      const id=(r[iI>=0?iI:2]||"").trim(),u=(r[iU>=0?iU:1]||"").trim();
+      if(id)ids[n]=id;if(/^https:\/\//i.test(u))urls[n]=u})
+  }
+
+  /* Tab 1: schemes */
+  const head=a[0]||[], col={};
+  head.forEach((h,i)=>{const k=hn(h);HDR.forEach(([f,t])=>{if(!(f in col)&&t(k))col[f]=i})});
+  const need=["imis","name","planned","ach"].filter(f=>!(f in col));
+  if(need.length)throw new Error("Could not find these columns in the sheet: "+need.join(", "));
+  const get=(r,f)=>f in col?String(r[col[f]]==null?"":r[col[f]]).trim():"";
+  const schemes=[];
+  a.slice(1).forEach((r,i)=>{
+    if(!get(r,"imis")&&!get(r,"name"))return;
+    const o={n:toNum(get(r,"n"))||i+1};
+    HDR.forEach(([f])=>{if(f==="n")return;o[f]=get(r,f)});
+    FILE_KEYS.forEach(k=>{o[k]=baseName(o[k])});
+    o.planned=toNum(o.planned);o.ach=toNum(o.ach);o.map=mapLink(o.map);
+    schemes.push(o)});
+  return {schemes,ids,urls,generatedAt:Date.now()};
+}
+async function load(force,manual){
+  if(busy)return;busy=true;$("#refresh").classList.add("spin");
+  try{const d=await fetchData(force);apply(d);lastOk=Date.now();if(manual)toast("Data refreshed")}
+  catch(e){const m=(e&&e.message)||String(e);
+    if(!S.length){TABS.forEach(t=>{$("#p-"+t).innerHTML=`<div class="panel empty">Could not load the data.<br><span class="mono" style="font-size:12px">${esc(m)}</span><br><br><button class="btn" type="button" id="retry">Try again</button></div>`});
+      $("#retry").onclick=()=>load(true,false);$("#sub").textContent="Could not load data"}
+    else toast("Could not refresh: "+m)}
+  finally{busy=false;$("#refresh").classList.remove("spin")}
+}
+
+/* ---------- shared ---------- */
+let tt;
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),3800)}
+document.addEventListener("click",e=>{
+  const g=e.target.closest("[data-go]");
+  if(g){$("#q").value=g.dataset.go;renderSchemes();show("schemes");window.scrollTo(0,0)}
+});
+function countUp(root){
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches||document.body.classList.contains("static"))return;
+  $$(".num[data-count]",root).forEach(el=>{const to=+el.dataset.count,t0=performance.now();
+    (function f(t){const k=Math.min(1,(t-t0)/700),e=1-Math.pow(1-k,3);el.textContent=fmt(Math.round(to*e));if(k<1)requestAnimationFrame(f)})(t0)});
+}
+const TABS=["overview","schemes","files","officers"];
+let cur="overview";
+function show(t){
+  if(!TABS.includes(t))t="overview";cur=t;
+  $$("[data-tab]").forEach(b=>{const on=b.dataset.tab===t;b.setAttribute("aria-selected",on);b.tabIndex=on?0:-1;b.classList.toggle("on",on)});
+  TABS.forEach(x=>{const p=$("#p-"+x);p.hidden=x!==t;if(x===t){p.classList.remove("tabin");void p.offsetWidth;p.classList.add("tabin")}});
+  if(t==="overview")countUp($("#p-overview"));
+  try{history.replaceState(null,"","#"+t)}catch(_){}
+}
+$$("[data-tab]").forEach(b=>b.onclick=()=>show(b.dataset.tab));
+$("#refresh").onclick=()=>load(true,true);
+$("#driveTop").href=FOLDER;
+setInterval(()=>{if(!document.hidden)load(false,false)},REFRESH_MS);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&Date.now()-lastOk>120000)load(false,false)});
+show((location.hash||"").slice(1));
+load(false,false);
+</script>
+
+</body></html>
