@@ -562,5 +562,124 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&Date.now(
 show((location.hash||"").slice(1));
 load(false,false);
 </script>
+<!-- ===== REPORTS ADD-ON: paste this whole block just before </body> in the dashboard ===== -->
+<style>
+.rp-tool{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rp-tool select{font:500 13px var(--f-body);padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);min-width:0}
+.rp-page{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:16px;min-width:0}
+.rp-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px;border-bottom:2px solid var(--accent);padding-bottom:8px;margin-bottom:12px}
+.rp-h h2{font-size:18px}
+.rp-k{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.rp-k div{background:var(--panel2);border-radius:8px;padding:10px 12px}
+.rp-k b{display:block;font:800 22px var(--f-display)}
+.rp-k span{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.rp-page h3{font:700 14px var(--f-display);margin:14px 0 6px}
+.rp-sc{overflow-x:auto}
+.rp-t{border-collapse:collapse;width:100%;font-size:12px}
+.rp-t th,.rp-t td{border:1px solid var(--line);padding:5px 7px;text-align:center}
+.rp-t th{background:var(--panel2);font-weight:600}
+.rp-t .l{text-align:left}
+.rp-t td.hm{background:color-mix(in srgb,var(--heat) calc(var(--p)*1%),transparent)}
+.rp-t .bar{min-width:70px}
+.rp-foc{font-size:12px;color:var(--mute);margin:8px 0}
+.rp-sig{display:none}
+@media (max-width:760px){.rp-k{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{
+  @page{size:A4 landscape;margin:10mm}
+  html,body{background:#fff!important;color:#000!important;font-size:10px}
+  body::before,.top,.foot,#toast,.noprint{display:none!important}
+  .in{max-width:none;padding:0}
+  .rp-page{border:0;padding:0;margin:0;background:#fff;color:#000;break-after:page}
+  .rp-page:last-of-type{break-after:auto}
+  .rp-sc{overflow:visible}
+  .rp-t{font-size:9px}.rp-t th,.rp-t td{padding:3px 4px;border-color:#999}
+  .rp-t th,.rp-k div{background:#eef3f5!important;color:#000}
+  .rp-t td.hm{background:color-mix(in srgb,#58AFD3 calc(var(--p)*1%),#fff)!important}
+  .rp-page *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .rp-page .mute,.rp-k span,.rp-foc{color:#444}
+  .rp-sig{display:flex;justify-content:space-between;margin-top:14mm;font-size:10px}
+  .rp-sig span{border-top:1px solid #000;padding-top:3px;min-width:60mm;text-align:center}
+}
+</style>
+<script>
+(function(){
+const GR=[...new Set(ACT.map(a=>a.g))];
+const sec=document.createElement("section");sec.id="p-reports";sec.setAttribute("role","tabpanel");sec.hidden=true;
+$("#p-officers").after(sec);
+const tab=document.createElement("button");tab.className="tab";tab.setAttribute("role","tab");tab.dataset.tab="reports";tab.textContent="Reports";
+tab.onclick=()=>show("reports");$(".tabs").appendChild(tab);
+const top=document.createElement("button");top.type="button";top.className="btn primary";top.innerHTML="<span>Reports</span>";
+top.onclick=()=>{show("reports");window.scrollTo(0,0)};$(".btns").insertBefore(top,$("#entryTop"));
+TABS.push("reports");
 
+sec.innerHTML=`<div class="rp-tool noprint"><select id="rpO" aria-label="Section officer"></select><select id="rpS" aria-label="Sub-division"></select>
+<button class="btn primary" id="rpP" type="button">Print / Save as PDF</button><button class="btn" id="rpC" type="button">Download CSV</button><button class="btn" id="rpY" type="button">Copy CSV</button></div>
+<div class="note noprint" style="margin-top:12px">Each section officer gets one A4 landscape page. If Print does nothing in your viewer, use the page's Export, then PDF. If the CSV does not download, use Copy CSV and paste into Excel.</div><div id="rpOut"></div>`;
+
+const rag=p=>p>=90?"good":p>=70?"warn":"crit", lab=p=>p>=90?"On track":p>=70?"Needs push":"Behind";
+const pill=p=>`<span class="pill ${rag(p)}">${Math.round(p)}%</span>`;
+function data(){
+  const o=$("#rpO").value,sb=$("#rpS").value,ss=S.filter(s=>!sb||s.sub===sb);
+  return [...new Set(ss.map(s=>s.officer))].filter(n=>n&&(!o||n===o)).map(n=>{
+    const x=ss.filter(s=>s.officer===n),pl=sum(x,s=>s.planned),ac=sum(x,s=>s.ach),cap=sum(x,s=>Math.min(s.ach,s.planned));
+    const kp=ACT.map(a=>({a,p:pct(sum(x,s=>score(s,a.k)),x.length),n:sum(x,s=>isDone(s[a.k])?1:0)}));
+    const gp=GR.map(g=>{const k=kp.filter(c=>c.a.g===g);return {g,p:sum(k,c=>c.p)/k.length}});
+    return {n,x,pl,ac,fh:pct(cap,pl),kp,gp,ov:pct(sum(x,s=>sum(ACT,a=>score(s,a.k))),x.length*ACT.length),subs:[...new Set(x.map(s=>tc(s.sub)))].join(" / ")};
+  }).sort((a,b)=>b.ov-a.ov||a.n.localeCompare(b.n));
+}
+function fill(){
+  const k=[$("#rpO").value,$("#rpS").value],os=[...new Set(S.map(s=>s.officer))].filter(Boolean).sort();
+  $("#rpO").innerHTML='<option value="">All section officers (one page each)</option>'+os.map(v=>`<option value="${esc(v)}">${esc(tc(v))}</option>`).join("");
+  $("#rpS").innerHTML='<option value="">All sub-divisions</option>'+SUBS.map(v=>`<option value="${esc(v)}">${esc(tc(v))}</option>`).join("");
+  $("#rpO").value=os.includes(k[0])?k[0]:"";$("#rpS").value=SUBS.includes(k[1])?k[1]:"";
+}
+const hm=(p,t)=>`<td class="hm" style="--p:${p}">${t}</td>`;
+function render(){
+  const out=$("#rpOut");if(!S.length){out.innerHTML='<div class="panel empty">No schemes found in the sheet yet.</div>';return}
+  const D=data(),dt=new Date().toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"});
+  if(!D.length){out.innerHTML='<div class="panel empty">No data for this selection.</div>';return}
+  let h="";
+  if(D.length>1){
+    const tp=sum(D,o=>o.pl),tc2=sum(D,o=>sum(o.x,s=>Math.min(s.ach,s.planned))),all=sum(D,o=>o.x.length);
+    h+=`<div class="rp-page"><div class="rp-h"><div><h2>Section officer-wise KPI summary</h2><div class="mute">Tinsukia 24x7 Water Supply · ${dt}</div></div></div>
+    <div class="rp-sc"><table class="rp-t"><thead><tr><th>Rank</th><th class="l">Section officer</th><th>Schemes</th><th>FHTC achieved / planned</th><th>FHTC %</th>${GR.map(g=>`<th>${esc(g)}</th>`).join("")}<th>Overall</th><th>Status</th></tr></thead><tbody>
+    ${D.map((o,i)=>`<tr><td>${i+1}</td><td class="l"><b>${esc(tc(o.n))}</b><br><span class="mute">${esc(o.subs)}</span></td><td>${o.x.length}</td><td>${fmt(o.ac)} / ${fmt(o.pl)}</td>${hm(o.fh,Math.round(o.fh)+"%")}${o.gp.map(g=>hm(g.p,Math.round(g.p)+"%")).join("")}${hm(o.ov,"<b>"+Math.round(o.ov)+"%</b>")}<td>${pill(o.ov).replace(/\d+%/,lab(o.ov))}</td></tr>`).join("")}
+    <tr><th></th><th class="l">All officers</th><th>${all}</th><th>${fmt(sum(D,o=>o.ac))} / ${fmt(tp)}</th><th>${Math.round(pct(tc2,tp))}%</th>${GR.map((g,i)=>`<th>${Math.round(sum(D,o=>o.gp[i].p*o.x.length)/all)}%</th>`).join("")}<th>${Math.round(sum(D,o=>o.ov*o.x.length)/all)}%</th><th></th></tr></tbody></table></div>
+    <div class="rp-foc">FHTC % = connections achieved against planned, capped at 100% per scheme. Other KPIs = share of schemes with an entry in the sheet. Overall = average over all ${ACT.length} KPIs. Status: 90% or more On track, 70 to 89% Needs push, under 70% Behind.</div></div>`;
+  }
+  h+=D.map(o=>{
+    const gap=o.kp.filter(c=>c.p<50).map(c=>c.a.s);
+    return `<div class="rp-page"><div class="rp-h"><div><h2>${esc(tc(o.n))}</h2><div class="mute">Section Officer · ${esc(o.subs)} · Report date ${dt}</div></div><span class="pill ${rag(o.ov)}">${lab(o.ov)} · ${Math.round(o.ov)}% overall</span></div>
+    <div class="rp-k"><div><b>${o.x.length}</b><span>Schemes</span></div><div><b>${fmt(o.ac)}<small class="mute"> / ${fmt(o.pl)}</small></b><span>Tap connections</span></div><div><b>${Math.round(o.fh)}%</b><span>FHTC coverage</span></div>${o.gp.slice(1,4).map(g=>`<div><b>${Math.round(g.p)}%</b><span>${esc(g.g)}</span></div>`).join("")}</div>
+    <h3>KPI achievement</h3><div class="rp-sc"><table class="rp-t"><thead><tr><th class="l">Area</th><th class="l">KPI</th><th>Done</th><th>%</th><th>Progress</th><th>Status</th></tr></thead><tbody>
+    ${o.kp.map(c=>`<tr><td class="l">${esc(c.a.g)}</td><td class="l">${esc(c.a.f)}</td><td>${c.a.k==="fhtc"?fmt(o.ac)+" / "+fmt(o.pl):c.n+" / "+o.x.length}</td>${hm(c.p,Math.round(c.p)+"%")}<td><div class="bar"><i style="--w:${c.p};--c:${STAT_C[stat(c.p)]}"></i></div></td><td>${pill(c.p).replace(/\d+%/,lab(c.p))}</td></tr>`).join("")}</tbody></table></div>
+    <div class="rp-foc">${gap.length?"Pending focus (under 50%): "+esc(gap.join(", ")):"All KPIs are at 50% or above."}</div>
+    <h3>Scheme-wise status</h3><div class="rp-sc"><table class="rp-t"><thead><tr><th class="l">Scheme</th><th>IMIS</th><th class="l">Block / GP</th><th>Planned</th><th>Achieved</th><th>FHTC %</th><th>KPIs filled</th><th class="l">Pending</th></tr></thead><tbody>
+    ${o.x.map(s=>{const p=pct(s.ach,s.planned),f=sum(ACT,a=>score(s,a.k)>=1?1:0),pend=ACT.filter(a=>a.k!=="fhtc"&&score(s,a.k)===0).map(a=>a.s);
+      return `<tr><td class="l"><b>${esc(s.title)}</b></td><td>${esc(s.imis)}</td><td class="l">${esc(tc(s.block))} / ${esc(tc(s.gp))}</td><td>${s.planned}</td><td>${s.ach}</td>${hm(Math.min(100,p),Math.round(p)+"%")}<td>${f} / ${ACT.length}</td><td class="l" style="font-size:11px">${pend.length?esc(pend.join(", ")):"None"}</td></tr>`}).join("")}</tbody></table></div>
+    <div class="rp-sig">><span>This Report is system Generated</span></div></div>`}).join("");
+  out.innerHTML=h;
+}
+function csvText(){
+  const D=data(),q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"';
+  const R=[["Section Officer","Sub-division","Schemes","FHTC planned","FHTC achieved","FHTC %",...GR.map(g=>g+" %"),"Overall %"]];
+  D.forEach(o=>R.push([tc(o.n),o.subs,o.x.length,o.pl,o.ac,Math.round(o.fh),...o.gp.map(g=>Math.round(g.p)),Math.round(o.ov)]));
+  R.push([],["Section Officer","Area","KPI","Done","Total","%"]);
+  D.forEach(o=>o.kp.forEach(c=>R.push([tc(o.n),c.a.g,c.a.f,c.a.k==="fhtc"?o.ac:c.n,c.a.k==="fhtc"?o.pl:o.x.length,Math.round(c.p)])));
+  R.push([],["Section Officer","Scheme","IMIS","Block","GP","Planned","Achieved","FHTC %",...ACT.slice(1).map(a=>a.s)]);
+  D.forEach(o=>o.x.forEach(s=>R.push([tc(o.n),s.title,s.imis,tc(s.block),tc(s.gp),s.planned,s.ach,Math.round(pct(s.ach,s.planned)),...ACT.slice(1).map(a=>isDone(s[a.k])?"Yes":"No")])));
+  return "\ufeff"+R.map(r=>r.map(q).join(",")).join("\r\n");
+}
+$("#rpP").onclick=()=>{try{window.print()}catch(e){}toast("If nothing opened, use the page's Export, then PDF.")};
+$("#rpC").onclick=()=>{try{const u=URL.createObjectURL(new Blob([csvText()],{type:"text/csv"})),a=document.createElement("a");a.href=u;a.download="officer-kpi-report.csv";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000);toast("CSV requested. If no file appears, use Copy CSV.")}catch(e){toast("Download blocked here. Use Copy CSV.")}};
+$("#rpY").onclick=()=>{const t=csvText().slice(1);try{navigator.clipboard.writeText(t).then(()=>toast("CSV copied. Paste into Excel or Sheets."),()=>toast("Copy blocked by the browser."))}catch(e){toast("Copy blocked by the browser.")}};
+$("#rpO").onchange=$("#rpS").onchange=render;
+
+const refresh=()=>{fill();render()};
+const orig=apply;apply=function(d){orig(d);refresh()};
+if(S.length)refresh();
+if((location.hash||"")==="#reports")show("reports");
+})();
+</script>
+<!-- ===== END REPORTS ADD-ON ===== -->
 </body></html>
