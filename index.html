@@ -917,6 +917,26 @@ if((location.hash||"")==="#reports")show("reports");
   let loaded=false;
   frame.addEventListener("load",()=>{
     const d=frame.contentDocument;if(!d||!d.body||!d.querySelector(".wrap"))return;
+    const tinsukia=d.querySelector('h2[data-division="tinsukia"]');
+    if(tinsukia)d.querySelectorAll('[data-division="dibrugarh"]').forEach(node=>tinsukia.before(node));
+    const tinTeams=[...d.querySelectorAll('.team[data-division="tinsukia"]')];
+    const team1=tinTeams.find(node=>/^Team 1\b/.test(node.querySelector('.team-h h3')?.textContent.trim()||""));
+    const team2=tinTeams.find(node=>/^Team 2\b/.test(node.querySelector('.team-h h3')?.textContent.trim()||""));
+    if(team1&&team2)team1.before(team2);
+    [...d.querySelectorAll('.team')].forEach((node,index)=>{
+      const number=index+1;
+      const heading=node.querySelector('.team-h h3');
+      if(heading)heading.textContent=heading.textContent.replace(/\bTeam\s+\d+\b/,`Team ${number}`);
+      const subtitle=node.querySelector('.team-h .sub');
+      if(subtitle)subtitle.textContent=subtitle.textContent.replace(/Scheme pair\s+\d+/i,`Scheme pair ${number}`);
+    });
+    const footer=d.querySelector('.foot'), note=d.querySelector('.note');
+    if(footer&&note){
+      footer.style.display='grid';
+      footer.style.gap='4px';
+      note.style.margin='0';
+      footer.appendChild(note);
+    }
     applyPrintSettings();
     const fit=()=>{const h=d.querySelector(".wrap").offsetHeight;if(h)frame.style.height=(h+8)+"px"};
     new ResizeObserver(fit).observe(d.querySelector(".wrap"));fit();
